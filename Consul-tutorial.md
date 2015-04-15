@@ -1,3 +1,54 @@
+Consul is a great fit for service discovery which is needed for elastic, cloud services, and an essential ingredient for microservices.
+
+We will set up multiple server agents and client agents and walk you through some basics of Consul. We will show you how to use the HTTP API and the Java API.
+
+Before we get started, let's cover some Consul basics. If you know what Consul is or sort of know what Consul is you can skip this next section. If you read the slide deck on Consul or the other article we wrote about Consul, then you can skip this next section. ([Microservice Service Discovery with Consul](http://www.mammatustech.com/Microservice-Service-Discovery-with-Consul)).
+
+##What is Consul?
+
+Consul provides, service discovery, health monitoring and config services for [microservice architectures](http://www.mammatustech.com/java-microservices-architecture).
+
+With service discovery you can look up services which are organized in the topology of your datacenters. Consul uses client agents and RAFT to provide a consistent view of services. Consul provides a consistent view of configuration as well also using RAFT. Consul provides a microservice interface to a replicated view of your service topology and its configuration. Consul can monitor and change services topology based on health of individual nodes.
+
+Consul provides scalable distributed health checks. Consul only does minimal datacenter to datacenter communication so each datacenter has its own Consul cluster. Consul provides a domain model for managing topology of datacenters, server nodes, and services running on server nodes along with their configuration and current health status.
+
+Consul is like combining the features of a DNS server plus Consistent Key/Value Store like etcd plus features of ZooKeeper for service discovery, and health monitoring like Nagios but all rolled up into a consistent system. Essentially, Consul is all the bits you need to have a coherent domain service model available to provide service discovery, health and replicated config, service topology and health status. Consul also provides a nice REST interface and Web UI to see your service topology and distributed service config.
+Consul organizes your services in a Catalog called the Service Catalog and then provides a DNS and REST/HTTP/JSON interface to it.
+
+To use Consul you start up an agent process. The Consul agent process is a long running daemon on every member of Consul cluster. The agent process can be run in server mode or client mode. Consul agent clients would run on every physical server or OS virtual machine (if that makes more sense). Client runs on server hosting services. The clients use gossip and RPC calls to stay in sync with Consul.
+
+A client, consul agent running in client mode, forwards request to a server, consul agent running in server mode. Clients are mostly stateless. The client does LAN gossip to the server nodes to communicate changes.
+A server, consul agent running in server mode, is like a client agent but with more tasks. The consul servers use the RAFT quorum mechanism to see who is the leader. The consul servers maintain cluster state like the Service Catalog. The leader manages a consistent view of config key/value pairs, and service health and topology. Consul servers also handle WAN gossip to other datacenters. Consul server nodes forwards queries to leader, and forward queries to other datacenters.
+
+A Datacenter is fairly obvious. It is anything that allows for fast communication between nodes, with as few or no hops, little or no routing, and in short: high speed communication. This could be an Amazon EC2 availability zone, a networking environment like a subnet, or any private, low latency, high bandwidth network. You can decide exactly what datacenter means for your organization.
+
+Consul server nodes use consensus to determine who is the leader. They have agreement on who is the leader. They use a transactional finite state machine (FSM) to make sure all server nodes are in lock step with critical tasks. They also employ a replicated log, FSM, peer set (who gets the replicated log), quorum (majority of peers agree), committed entry, and a leader. The end result is consistent view of configuration and live services and their topology.
+
+Consul is built on top of Serf. Serf is a full gossip protocol and provides membership, failure detection, and event broadcast mechanisms. Serf provides the clustering for the server nodes. Consul uses LAN gossip for client and servers in the same local network or datacenter. Consul uses WAN Gossip but it is only for servers.
+
+With Consul you run 3 to five servers per datacenter. You use WAN gossip to communicate over Internet or wide area networks. Consul also provides an RPC - Remote Procedure Call which is a request / response mechanism allowing a client to make a request of a server to for example join a cluster, leave a cluster, etc.
+
+Consul client agents maintain its set of service, check registrations and health information. Clients also update health checks and local state.
+Local agent state (agent client node) is different than catalog state (agent server node). Local Agent notifies Catalog of changes. Updates are synced right away from client agent to the services Catalog which is stored in the triad of servers.
+
+The local agents (agents running in client mode) check to make sure its view of the world matches the catalog, and if not the catalog is updated. An Example would be an client registers a new service check with a client agent, then the client agent notifies the consul server to update catalog that this service check exists. When a check is removed from the local client agent, it is removed from catalog which exists in the cluster of consul servers.
+If the agents run health checks, and status changes, then update is sent to catalog. Agent is the authority of that node (client and server), and the services that exist on that node. The Agent scope is the Server or Virtual Machine running the agent. The Catalog scope is a single datacenter or local area network or EC2 availability zone. Changes are also synchronized when a change is made and periodically every minute to ten minutes depending on the size of the cluster.
+
+Consul provides the following REST endpoints for interacting with Consul:
+
+* kv - key value
+* agent - api for dealing with agent
+* catalog - dealing with datacenter catalog
+* health - show health checks
+* sessions - group operations and manage consistent view
+* events - fire fast gossip based events
+* acl - setup access control lists and security for Consul
+* status - check status
+
+Each endpoint provides operations which either take JSON, request params and deliver JSON responses. In addition to programmatically configuring Consul via REST, you can use JSON config files stored locally to bootstrap config and service topology.
+
+Consul provides a series of health checks. The most common is called the Dead man switch or time to live health check, the service has to dial in with status update every X time period. The other health check is the HTTP ping every N period of time where HTTP code 200-299 means PASS, HTTP code 429 is WARN and any other HTTP status code is FAIL. Lastly you can run a script every with the client agent (or server agent). If the process returns 0, then the check passes, 1 and it is considered a warning, any other process return value is considered a FAIL.
+
 ##Setting up a local consul cluster for testing.
 
 You can test consul with one node. To test out the consul RAFT algorithm, we will set up four agents. Three will be servers and one will be a client. 
@@ -33,7 +84,7 @@ Here is the server1 config.
 
 ```
 
-When you are starting up a new server cluster you typically put one of the servers in `bootstrap` mode. This tells consul that this server is allowed to elect itself as leader. It is like when you ask Dick Chenney to be on the VP selection commitee and he nominates himself. He was in bootstrap mode.
+When you are starting up a new server cluster you typically put one of the servers in `bootstrap` mode. This tells consul that this server is allowed to elect itself as leader. It is like when you ask Dick Chenney to be on the VP selection committee and he nominates himself. He was in bootstrap mode.
 
 Consul servers are boring if they have no one to talk to so let's add two more server config files to the mix.
 
@@ -60,6 +111,7 @@ Consul servers are boring if they have no one to talk to so let's add two more s
 ```
 
 Notice that server 2 points to server 1 and three in the `start_join` config option.
+
 
 #### Server 3 config server3.json
 ```javascript
@@ -214,7 +266,7 @@ $ ./server2.sh
 
 It is a bit cryptic. We get some error messages about there being no leader. Then it says it synced. Whoot!
 
-Server 3 statup is a little more smooth because the other two servers are alive!
+Server 3 startup is a little more smooth because the other two servers are alive!
 
 ```bash
 $ ./server3.sh 
@@ -270,7 +322,7 @@ $ ./server3.sh
 
 If we go to server2 terminal and shut it down with control-C, it shuts down gracefully.
 
-Now go to server 1 output and watch. It keeps trying to recconnect to server 2.
+Now go to server 1 output and watch. It keeps trying to reconnect to server 2.
 
 Now start up server 2 again. Notice how it reconnects and the look at the logs for server1 and server3.
 
@@ -586,7 +638,7 @@ Also if you kill all of the servers at once with kill -9 as in:
 ```javascript
 $ pkill -9 consul
 ```
-You do not have to boostrap any of them.
+You do not have to bootstrap any of them.
 
 Thus you can run:
 
@@ -1119,4 +1171,362 @@ curl http://localhost:9500/v1/health/service/myservice
     }
 ]
 ```
+
+##Accessing Consul from Java
+
+Consul has APIs for different language bindings for Python, Ruby, Go, etc. See Consul download page for a [complete list of language bindings](http://www.consul.io/downloads_tools.html).  There are two for Java [Consul Client](https://github.com/OrbitzWorldwide/consul-client),  and [Consul API](https://github.com/Ecwid/consul-api).  [QBit, the microservice lib for Java](https://github.com/advantageous/qbit) has one as well which is a fork of the consul client. 
+
+QBit adds a simplified interface to Consul demonstrated as follows:
+
+#### Using the QBit ServiceDiscovery interface
+```java
+package io.advantageous.examples;
+
+import io.advantageous.boon.core.Sys;
+import io.advantageous.consul.discovery.ConsulServiceDiscoveryBuilder;
+import io.advantageous.qbit.service.discovery.ServiceDefinition;
+import io.advantageous.qbit.service.discovery.ServiceDiscovery;
+
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+
+public class ServiceDiscoveryMain {
+
+
+    public static void main(String... args) throws Exception {
+
+        final ConsulServiceDiscoveryBuilder consulServiceDiscoveryBuilder =
+                ConsulServiceDiscoveryBuilder.consulServiceDiscoveryBuilder();
+
+
+        /* Attach to agent 2. */
+        final ServiceDiscovery clientAgent2 = consulServiceDiscoveryBuilder.setConsulPort(7500).build();
+        /* Attach to agent 1. */
+        final ServiceDiscovery clientAgent1 = consulServiceDiscoveryBuilder.setConsulPort(8500).build();
+
+        /* Start up service discovery. */
+        clientAgent2.start();
+        clientAgent1.start();
+
+        /* Check in the services using their ids. */
+        clientAgent1.checkInOk("myservice1");
+        clientAgent2.checkInOk("myservice2");
+
+        final ExecutorService executorService = Executors.newSingleThreadExecutor();
+
+        executorService.submit(() -> {
+
+            /* Let checks them in occasionally, and get a list of healthy nodes. */
+            for (int index = 0; index < 100; index++) {
+                System.out.println("Checking in....");
+
+                /* Check in myservice1. */
+                clientAgent1.checkInOk("myservice1");
+
+
+                /* Check in myservice2. */
+                clientAgent2.checkInOk("myservice2");
+                Sys.sleep(100);
+
+
+                /* Get a list of only the healthy nodes. */
+                List<ServiceDefinition> serviceDefinitions = clientAgent1.loadServices("myservice");
+
+                serviceDefinitions.forEach(serviceDefinition
+                        -> System.out.println("FROM client agent 1: " + serviceDefinition));
+
+                serviceDefinitions = clientAgent2.loadServices("myservice");
+
+                serviceDefinitions.forEach(serviceDefinition
+                        -> System.out.println("FROM client agent 2: " + serviceDefinition));
+
+                Sys.sleep(10_000);
+
+            }
+
+            /* After 100 * 10 seconds stop. */
+            clientAgent2.stop();
+            clientAgent1.stop();
+        });
+
+
+
+    }
+
+}
+```
+
+
+
+The above connects to client agent 2 `clientAgent2` and client agent 1 `clientAgent1`. We then use the service discovery object  to check in the services using their ids `clientAgent1.checkInOk("myservice1")`. Then every ten seconds we check the services in (we have 15 seconds before the TTL expires). Then for good measure we load the available services `serviceDefinitions = clientAgent1.loadServices("myservice")` and print them out to the console.  This simplified interface makes it easy to register services with consul and do periodic check-in. 
+
+
+Here is the gradle build script for the above:
+
+## Gradle build script
+```java
+apply plugin: 'java'
+apply plugin:'application'
+
+sourceCompatibility = 1.8
+version = '1.0'
+mainClassName = "io.advantageous.examples.Main"
+
+repositories {
+    mavenLocal()
+    mavenCentral()
+}
+
+dependencies {
+    testCompile group: 'junit', name: 'junit', version: '4.11'
+    compile group: 'io.advantageous.qbit', name: 'qbit-vertx', version: '0.7.3-SNAPSHOT'
+    compile group: 'io.advantageous.qbit', name: 'qbit-consul-client', version: '0.7.3-SNAPSHOT'
+}
+```
+
+To learn more about the build script and QBit see [QBit Restful Microservices](http://rick-hightower.blogspot.com/2015/04/using-qbit-to-create-java-restful.html).
+
+Let's unregister those services with curl and then register them with our Java service discovery API.
+
+#### Unregister the services
+```bash
+$ curl http://localhost:7500/v1/agent/service/deregister/myservice2
+$ curl http://localhost:8500/v1/agent/service/deregister/myservice1
+```
+
+When you unregister a service, you also unregister its check.
+
+#### Output from client2
+```bash
+    2015/04/14 17:09:05 [INFO] agent: Deregistered service 'myservice2'
+    2015/04/14 17:09:05 [INFO] agent: Deregistered check 'service:myservice2'
+```
+
+Now we will register our services with the ServiceDiscovery API.
+
+
+#### Registering services with the QBit Microservice Java lib for Consul
+```java
+
+        /* Attach to agent 2. */
+        final ServiceDiscovery clientAgent2 = consulServiceDiscoveryBuilder.setConsulPort(7500).build();
+        
+        /* Attach to agent 1. */
+        final ServiceDiscovery clientAgent1 = consulServiceDiscoveryBuilder.setConsulPort(8500).build();
+
+
+
+        /* Start up service discovery. */
+        clientAgent2.start();
+        clientAgent1.start();
+
+
+        /* Register the services. */
+        clientAgent1.registerWithIdAndTimeToLive(
+            "myservice", "myservice1", 8080, 10);
+        clientAgent2.registerWithIdAndTimeToLive(
+                  "myservice", "myservice2", 9090, 10);
+                  
+     ....
+     //The rest of the code as before. 
+```
+
+The method `clientAgent2.registerWithIdAndTimeToLive(..)` allows us to register the service and set its TTL in one swipe.
+
+You can see the services are in fact registered and deemed healthy. Use the Consul API to see the myservice services by going to this url `http://localhost:9500/ui/#/dc1/services/myservice`.
+
+What QBit does is it does a long poll to Consul to get the service info. And then it updates the services when they change. This way one can tolerate the failure of a microservice.  The microservice call could fail if a supplier in not available, the client, which could be another upstream service has to respond to this as gracefully as possible. One could implement a Circuit Breaker but you will want to know when a downstream or service in a server pool goes down. This is where Consul and its health monitoring come into play.
+
+Since microservices can fail whenever they want without notice, it's important to quickly detect the failures and restore the service, or talk to another service in that same peer group or provide some deprecated response as your automation kicks in to recover the failed downstream microservices.  Consul aids in  providing real-time health monitoring of Microservices . The TTL is just one of the ways.
+
+Let's demonstrate this by splitting our Java example out into two main methods, one for each microservice.
+
+#### MyService1Main.java and MyService2Main.java
+```java
+public class MyService1Main {
+
+
+    public static void main(String... args) throws Exception {
+
+        final ConsulServiceDiscoveryBuilder consulServiceDiscoveryBuilder =
+                ConsulServiceDiscoveryBuilder.consulServiceDiscoveryBuilder();
+
+
+        /* Attach to agent 1. */
+        final ServiceDiscovery clientAgent1 = consulServiceDiscoveryBuilder.setConsulPort(8500).build();
+
+
+
+        /* Start up service discovery. */
+        clientAgent1.start();
+
+
+        /* Register the services. */
+        clientAgent1.registerWithIdAndTimeToLive("myservice", "myservice1", 8080, 10);
+
+        /* Check in the services using their ids. */
+        clientAgent1.checkInOk("myservice1");
+
+
+        final ExecutorService executorService = Executors.newSingleThreadExecutor();
+
+        executorService.submit(() -> {
+
+            /* Let checks them in occasionally, and get a list of healthy nodes. */
+            for (int index = 0; index < 100; index++) {
+                System.out.println("Checking in....");
+
+                /* Check in myservice1. */
+                clientAgent1.checkInOk("myservice1");
+
+
+                Sys.sleep(100);
+
+
+                /* Get a list of only the healthy nodes. */
+                List<ServiceDefinition> serviceDefinitions = clientAgent1.loadServices("myservice");
+
+                serviceDefinitions.forEach(serviceDefinition
+                        -> System.out.println("FROM client agent 1: " + serviceDefinition));
+
+
+                Sys.sleep(10_000);
+
+            }
+
+            /* After 100 * 10 seconds stop. */
+            clientAgent1.stop();
+        });
+
+    }
+
+...
+...
+...
+
+public class MyService2Main {
+
+    public static void main(String... args) throws Exception {
+
+        final ConsulServiceDiscoveryBuilder consulServiceDiscoveryBuilder =
+                ConsulServiceDiscoveryBuilder.consulServiceDiscoveryBuilder();
+
+
+        /* Attach to agent 2. */
+        final ServiceDiscovery clientAgent2 = consulServiceDiscoveryBuilder.setConsulPort(7500).build();
+
+
+
+        /* Start up service discovery. */
+        clientAgent2.start();
+
+
+        /* Register the services. */
+        clientAgent2.registerWithIdAndTimeToLive("myservice", "myservice2", 9090, 10);
+
+        /* Check in the services using their ids. */
+        clientAgent2.checkInOk("myservice2");
+
+
+        final ExecutorService executorService = Executors.newSingleThreadExecutor();
+
+        executorService.submit(() -> {
+
+            /* Let checks them in occasionally, and get a list of healthy nodes. */
+            for (int index = 0; index < 100; index++) {
+                System.out.println("Checking in....");
+
+
+                /* Check in myservice2. */
+                clientAgent2.checkInOk("myservice2");
+                Sys.sleep(100);
+
+
+                /* Get a list of only the healthy nodes. */
+                List<ServiceDefinition> serviceDefinitions = clientAgent2.loadServices("myservice");
+
+                serviceDefinitions.forEach(serviceDefinition
+                        -> System.out.println("FROM client agent 2: " + serviceDefinition));
+
+                Sys.sleep(10_000);
+
+            }
+
+            /* After 100 * 10 seconds stop. */
+            clientAgent2.stop();
+        });
+
+
+
+    }
+
+```
+
+Now run both, you shoulds see this in the output:
+
+#### Output from Java applications
+```
+
+Checking in....
+FROM client agent 1: ServiceDefinition{status=PASS, id='myservice1', name='myservice', host='10.0.0.162', port=8080}
+Checking in....
+FROM client agent 1: ServiceDefinition{status=PASS, id='myservice1', name='myservice', host='10.0.0.162', port=8080}
+FROM client agent 1: ServiceDefinition{status=PASS, id='myservice2', name='myservice', host='10.0.0.162', port=9090}
+Checking in....
+FROM client agent 1: ServiceDefinition{status=PASS, id='myservice1', name='myservice', host='10.0.0.162', port=8080}
+FROM client agent 1: ServiceDefinition{status=PASS, id='myservice2', name='myservice', host='10.0.0.162', port=9090}
+
+...
+
+
+Checking in....
+FROM client agent 2: ServiceDefinition{status=PASS, id='myservice1', name='myservice', host='10.0.0.162', port=8080}
+FROM client agent 2: ServiceDefinition{status=PASS, id='myservice2', name='myservice', host='10.0.0.162', port=9090}
+Checking in....
+FROM client agent 2: ServiceDefinition{status=PASS, id='myservice1', name='myservice', host='10.0.0.162', port=8080}
+FROM client agent 2: ServiceDefinition{status=PASS, id='myservice2', name='myservice', host='10.0.0.162', port=9090}
+```
+
+Now kill the first process. You should see its service disappear. It happens becuse it was not able to check in with Consul.
+
+#### Output after killing first process.
+
+```bash
+Checking in....
+FROM client agent 2: ServiceDefinition{status=PASS, id='myservice2', name='myservice', host='10.0.0.162', port=9090}
+Checking in....
+FROM client agent 2: ServiceDefinition{status=PASS, id='myservice2', name='myservice', host='10.0.0.162', port=9090}
+```
+
+Let's leave off there for now. Next time we will talk about `ServicePool` and `ServicePoolListener` to listen for changes to services for a particular service pool.
+
+#Conclusion
+We covered how to setup a cluster. We covered how to recover a cluster if for some reason it gets into a situation where RAFT cannot elect a new leader. We covered how cluster nodes recover. We covered the theory behind how Consul works. Then we covered working with the HTTP client. Then we covered using a Java API to register services and do health checks. 
+
+Next time we will cover `ServicePool`s, and the `ServicePoolListener`s so we can easily be notified when a service was added or removed.  We will also implement HTTP check and a script check, and show how to incorporate a `ServiceDiscovery` and a `ServicePool` into a QBit, the [Java microservice lib for Microservice Architecture](http://www.mammatustech.com/java-microservices-architecture), service to detect when a service goes down. 
+
+[Reactive Programming](http://rick-hightower.blogspot.com/2015/03/reactive-programming-service-discovery.html), [Java Microservices](http://rick-hightower.blogspot.com/2015/03/java-microservices-architecture.html), [Rick Hightower](http://www.linkedin.com/in/rickhigh)
+
+
+
+[High-speed microservices consulting firm and authors of QBit with lots of experience with Vertx - Mammatus Technology](http://www.mammatustech.com/)
+
+[Highly recommended consulting and training firm who specializes in microservices architecture and mobile development that are already very familiar with QBit and Vertx as well as iOS and Android - About Objects](http://www.aboutobjects.com/)
+
+[Java Microservices Architecture](http://www.mammatustech.com/java-microservices-architecture)
+
+[Microservice Service Discovery with Consul] (http://www.mammatustech.com/Microservice-Service-Discovery-with-Consul)
+
+[Reactive Microservices]
+(http://www.mammatustech.com/reactive-microservices)
+
+[High Speed Microservices]
+(http://www.mammatustech.com/high-speed-microservices)
+
+
+[Java Microservices Consulting](http://www.mammatustech.com/java-microservices-consulting)
+
+
 
